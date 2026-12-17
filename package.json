@@ -1,0 +1,78 @@
+{
+  "name": "@feral-auth/pkce-client",
+  "version": "0.1.0",
+  "description": "Sign a browser app on through feral-authentication, with the OAuth 2.1 authorization code flow and PKCE.",
+  "keywords": [
+    "oauth",
+    "pkce",
+    "authentication",
+    "feral-auth",
+    "browser"
+  ],
+  "license": "MIT",
+  "author": "Erik Hage",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ErikHage/feral-pkce-client.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ErikHage/feral-pkce-client/issues"
+  },
+  "homepage": "https://github.com/ErikHage/feral-pkce-client#readme",
+  "type": "module",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "clean": "rimraf dist coverage",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:integration": "vitest run",
+    "test:integration:watch": "vitest",
+    "test:package": "npm run build && node scripts/check-package.mjs",
+    "tsc:integration": "tsc --noEmit",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run clean && npm run verify && node scripts/check-package.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=22.12.0",
+      "onFail": "warn"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@feral-auth/ts-simple-dsl": "^1.0.0",
+    "@types/node": "^26.6.6",
+    "@vitest/coverage-v8": "^4.1.12",
+    "eslint": "^10.14.0",
+    "prettier": "^3.9.10",
+    "rimraf": "^6.1.4",
+    "tsup": "^8.5.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^4.1.12"
+  }
+}

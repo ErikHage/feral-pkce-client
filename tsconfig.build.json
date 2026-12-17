@@ -1,0 +1,20 @@
+{
+  // Used ONLY by tsup's declaration build.
+  //
+  // tsup hardcodes `baseUrl: compilerOptions.baseUrl || "."` when it rolls up
+  // .d.ts files (node_modules/tsup/dist/rollup.js). TypeScript 6 reports
+  // `baseUrl` as a deprecation error (TS5101), so the dts build fails even
+  // though this project never sets `baseUrl` itself.
+  //
+  // The suppression is confined to this file so that `npm run typecheck` and
+  // ESLint still surface real deprecation warnings in our own source.
+  //
+  // Remove once tsup stops injecting `baseUrl`. Note this escape hatch is
+  // itself removed in TypeScript 7. Copied from @feral-auth/ts-simple-dsl,
+  // which hit the same problem first.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "ignoreDeprecations": "6.0"
+  },
+  "include": ["src/**/*.ts"]
+}
