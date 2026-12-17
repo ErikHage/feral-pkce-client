@@ -4,16 +4,29 @@
 // all in the tarball, and that nothing it imports is missing.
 import { execFileSync } from 'node:child_process';
 import console from 'node:console';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 
 const root = resolve(import.meta.dirname, '..');
 const work = mkdtempSync(join(tmpdir(), 'pkce-client-'));
-// Run from an npm script, npm's own CLI is in npm_execpath and runs under this
-// Node. Run directly, fall back to `npm`, which on Windows is a .cmd and needs a shell.
-const npmCli = process.env.npm_execpath;
+// npm's own CLI, run under this Node, so no shell is needed: on Windows `npm`
+// is a .cmd, and a shell given an argument list warns DEP0190. Run from an npm
+// script, npm says where its CLI is. Run directly, use the npm that came with
+// this Node: beside it on Windows, under lib/ elsewhere. Without either, run
+// `npm`, which needs no shell outside Windows
+const npmCli =
+  process.env.npm_execpath ??
+  [
+    join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    join(dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  ].find((path) => existsSync(path));
+if (npmCli === undefined && process.platform === 'win32') {
+  throw new Error(
+    "npm's CLI isn't beside this Node. Run this script with npm, as `npm run`, which says where it is",
+  );
+}
 // Under `npm publish --dry-run`, npm passes npm_config_dry_run down to this
 // script, and the pack and install below would inherit it, writing and
 // installing nothing
@@ -21,7 +34,7 @@ const env = { ...process.env };
 delete env.npm_config_dry_run;
 const npm = (args, cwd) =>
   npmCli === undefined
-    ? execFileSync('npm', args, { cwd, env, encoding: 'utf8', shell: process.platform === 'win32' })
+    ? execFileSync('npm', args, { cwd, env, encoding: 'utf8' })
     : execFileSync(process.execPath, [npmCli, ...args], { cwd, env, encoding: 'utf8' });
 
 // Node has the same Web Crypto, fetch and btoa as a browser. Storage and
