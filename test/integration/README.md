@@ -85,7 +85,9 @@ does. `/revoke` ends the sign-in of a refresh token, when the client is the one 
 the sign-in that answer's code started.
 
 Each client that `client.checkAccessTokenInTabs` makes is a tab: its own client, over the same
-local storage, with Node's own Web Locks.
+local storage, with Node's own Web Locks. Node 22 has no Web Locks, so there the tabs share the
+client's lock for one page, and the spec proves less. `browser.hasNoWebLocks` takes them away
+in any Node, for the spec of that lock.
 
 ## Names
 

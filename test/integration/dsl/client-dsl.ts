@@ -40,6 +40,11 @@ export interface ClientDsl {
    * one feral last issued in the answer's sign-in.
    */
   checkAccessTokenInTabs(...args: string[]): Promise<void>;
+  /**
+   * `answer`, `calls`. Gets the access token that many times at once in one tab, and asserts
+   * each has the one feral last issued in the answer's sign-in.
+   */
+  checkAccessTokenInCalls(...args: string[]): Promise<void>;
   /** Signs out, and asserts it resolved. */
   signsOut(...args: string[]): Promise<void>;
 }
@@ -98,6 +103,16 @@ export function createClientDsl(world: World, client: ClientDriver): ClientDsl {
         world.answerNamed(params.answer),
         params.answer,
         params.tabs,
+      );
+    },
+
+    async checkAccessTokenInCalls(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { answer: alias(), calls: count() });
+
+      await client.accessTokenInCallsIsLatestOf(
+        world.answerNamed(params.answer),
+        params.answer,
+        params.calls,
       );
     },
 

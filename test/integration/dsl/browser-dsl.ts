@@ -10,6 +10,8 @@ export interface BrowserDsl {
   garblesStorage(...args: string[]): Promise<void>;
   /** Something that is not JSON is written over the kept tokens. */
   garblesTokenStorage(...args: string[]): Promise<void>;
+  /** The browser has no Web Locks API, as an old one has it. */
+  hasNoWebLocks(...args: string[]): Promise<void>;
   /** Asserts that session storage holds no request. */
   checkNoRequestKept(...args: string[]): Promise<void>;
   /** Asserts that local storage holds no tokens. */
@@ -34,6 +36,12 @@ export function createBrowserDsl(browser: BrowserDriver): BrowserDsl {
       parseDslArgs(args, {});
 
       browser.garblesTokenStorage();
+    },
+
+    async hasNoWebLocks(...args: string[]): Promise<void> {
+      parseDslArgs(args, {});
+
+      browser.removesWebLocks();
     },
 
     async checkNoTokensKept(...args: string[]): Promise<void> {

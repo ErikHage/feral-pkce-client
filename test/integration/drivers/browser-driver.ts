@@ -6,6 +6,7 @@ export interface BrowserDriver {
   opensNewTab(): void;
   garblesStorage(): void;
   garblesTokenStorage(): void;
+  removesWebLocks(): void;
   keepsNoRequest(): void;
   keepsNoTokens(): void;
 }
@@ -15,6 +16,7 @@ export function createBrowserDriver(browser: Browser): BrowserDriver {
     opensNewTab: () => browser.openNewTab(),
     garblesStorage: () => browser.garbleStorage(),
     garblesTokenStorage: () => browser.garbleTokenStorage(),
+    removesWebLocks: () => browser.removeWebLocks(),
 
     keepsNoRequest(): void {
       expectCount(browser.storedKeyCount(), 0, 'counting the keys left in session storage');

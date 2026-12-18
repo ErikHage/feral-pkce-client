@@ -4,6 +4,8 @@ interface WebStorage {
   removeItem(key: string): void;
 }
 
+import { vi } from 'vitest';
+
 /**
  * A stand-in for the browser tab: its session storage, its origin's local
  * storage, and where it was sent. The client is given them in place of
@@ -22,6 +24,8 @@ export interface Browser {
   garbleStorage(): void;
   /** Writes something that is not JSON over everything in local storage. */
   garbleTokenStorage(): void;
+  /** Takes the Web Locks API away, as an old browser has it. */
+  removeWebLocks(): void;
   /** How many keys are in session storage. */
   storedKeyCount(): number;
   /** How many keys are in local storage. */
@@ -67,6 +71,10 @@ export function createBrowser(): Browser {
     garbleStorage: () => garble(stored),
     garbleTokenStorage: () => garble(local),
 
+    removeWebLocks(): void {
+      vi.stubGlobal('navigator', { ...globalThis.navigator, locks: undefined });
+    },
+
     storedKeyCount: () => stored.size,
     tokenKeyCount: () => local.size,
 
@@ -74,6 +82,7 @@ export function createBrowser(): Browser {
       stored.clear();
       local.clear();
       last = undefined;
+      vi.unstubAllGlobals();
     },
   };
 }

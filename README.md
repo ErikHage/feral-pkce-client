@@ -157,7 +157,8 @@ Without a required option, `createPkceClient` throws a `TypeError` that names it
 - **The tabs take turns.** A refresh runs under a Web Lock per application, and checks the
   storage again once it has the lock. When several tabs need a refresh at the same time, one
   refreshes and the others use its tokens. Without the lock, the second tab's refresh would be a
-  reuse, and end the sign-in.
+  reuse, and end the sign-in. A browser without the Web Locks API takes turns within the page
+  only: two of its tabs that refresh at the same moment can end the sign-in.
 - **No retry.** A refused refresh is a sign-out. A second try with the same token would be a
   reuse.
 - **The tokens are per application.** Each application's tokens are under their own key in

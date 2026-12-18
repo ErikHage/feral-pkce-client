@@ -45,6 +45,8 @@ export interface ClientDriver {
   accessTokenIsRejectedAsUnavailable(): Promise<void>;
   /** In each of `tabs` tabs at once, it resolves to the latest access token of the sign-in. */
   accessTokenInTabsIsLatestOf(answer: Answer, label: string, tabs: number): Promise<void>;
+  /** For each of `calls` calls at once in one tab, it resolves to the latest access token. */
+  accessTokenInCallsIsLatestOf(answer: Answer, label: string, calls: number): Promise<void>;
   signOutSucceeds(): Promise<void>;
 }
 
@@ -121,6 +123,16 @@ export function createClientDriver(
         const what = `getting the access token of the sign-in from the answer "${label}" in tab ${
           tab + 1
         } of ${tabs}, at once`;
+        expectAccessToken(attempt, feral.latestAccessToken(answer), what);
+      });
+    },
+
+    async accessTokenInCallsIsLatestOf(answer, label, calls): Promise<void> {
+      const attempts = await client.getAccessTokenInCalls(calls);
+      attempts.forEach((attempt, call) => {
+        const what = `getting the access token of the sign-in from the answer "${label}" in call ${
+          call + 1
+        } of ${calls}, at once in one tab`;
         expectAccessToken(attempt, feral.latestAccessToken(answer), what);
       });
     },

@@ -90,16 +90,30 @@ function defaultTokenStorage(): TokenStorage {
   return localStorage;
 }
 
+// The work under each name in this page, for when there are no Web Locks
+const pageLocks = new Map<string, Promise<unknown>>();
+
 /**
  * Runs `work` while no other tab of this origin runs work under the same name. Without the Web
- * Locks API, as in an old browser, it runs at once.
+ * Locks API, as in an old browser or Node 22, the calls in this page still take turns; other tabs
+ * don't wait for them.
  */
 async function withLock<T>(name: string, work: () => Promise<T>): Promise<T> {
   const locks = globalThis.navigator?.locks;
-  if (locks === undefined) {
-    return work();
+  if (locks !== undefined) {
+    return locks.request(name, work);
   }
-  return locks.request(name, work);
+
+  const run = (pageLocks.get(name) ?? Promise.resolve()).then(work);
+  const settled = run.catch(() => undefined);
+  pageLocks.set(name, settled);
+  try {
+    return await run;
+  } finally {
+    if (pageLocks.get(name) === settled) {
+      pageLocks.delete(name);
+    }
+  }
 }
 
 const FORM_HEADERS = { 'content-type': 'application/x-www-form-urlencoded' };

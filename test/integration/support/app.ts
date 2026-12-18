@@ -49,6 +49,8 @@ export interface ClientUnderTest {
    * storage, as tabs of one origin share it.
    */
   getAccessTokenInTabs(tabs: number): Promise<AccessTokenAttempt[]>;
+  /** getAccessToken `calls` times at once, on the one client. */
+  getAccessTokenInCalls(calls: number): Promise<AccessTokenAttempt[]>;
   /** What signOut rejected with, or undefined. */
   signOut(): Promise<unknown>;
   reset(): void;
@@ -144,6 +146,11 @@ export function createClientUnderTest(feralFetch: typeof fetch, browser: Browser
       const options = optionsFor(application as MockApplication);
       const clients = Array.from({ length: tabs }, () => createPkceClient(options));
       return Promise.all(clients.map(attemptAccessToken));
+    },
+
+    async getAccessTokenInCalls(calls: number): Promise<AccessTokenAttempt[]> {
+      const one = configured();
+      return Promise.all(Array.from({ length: calls }, async () => attemptAccessToken(one)));
     },
 
     async signOut(): Promise<unknown> {

@@ -5,7 +5,7 @@ import { createIntegrationDsl } from '../dsl/integration-dsl';
 // feral's access token lasts 900 seconds. The client refreshes it once it
 // expires within a minute: from 840 seconds on
 describe('the access token', () => {
-  const { feral, client, clock, cleanup } = createIntegrationDsl();
+  const { feral, client, browser, clock, cleanup } = createIntegrationDsl();
 
   beforeEach(async () => {
     await feral.hasApplication('application: harvest');
@@ -53,10 +53,26 @@ describe('the access token', () => {
     await feral.checkTokenRequests('times: 4');
   });
 
+  // With Web Locks. On Node 22, which has none, the tabs share one page's lock
   it('is refreshed once, for tabs that ask at the same time', async () => {
     await clock.passes('seconds: 840');
 
     await client.checkAccessTokenInTabs('answer: alice', 'tabs: 3');
+    await feral.checkTokenRequests('times: 2');
+  });
+
+  it('is refreshed once, for calls in one tab at the same time', async () => {
+    await clock.passes('seconds: 840');
+
+    await client.checkAccessTokenInCalls('answer: alice', 'calls: 3');
+    await feral.checkTokenRequests('times: 2');
+  });
+
+  it('is refreshed once, for calls in one tab at the same time, without Web Locks', async () => {
+    await browser.hasNoWebLocks();
+    await clock.passes('seconds: 840');
+
+    await client.checkAccessTokenInCalls('answer: alice', 'calls: 3');
     await feral.checkTokenRequests('times: 2');
   });
 
