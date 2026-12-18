@@ -18,6 +18,7 @@ export const REQUIRED_OPTIONS = [
   'redirectUri',
   'authorizeUrl',
   'tokenUrl',
+  'revokeUrl',
 ] as const;
 
 export type RequiredOption = (typeof REQUIRED_OPTIONS)[number];

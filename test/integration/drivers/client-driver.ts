@@ -1,11 +1,19 @@
 import { inspect } from 'node:util';
 
-import { expectRejected, expectSignedOn, expectTrue, expectTypeError } from './assertions';
+import {
+  expectAccessToken,
+  expectAccessTokenRejected,
+  expectRejected,
+  expectSignedOn,
+  expectTrue,
+  expectTypeError,
+} from './assertions';
 import type { Rejection } from './assertions';
 import type { ClientUnderTest } from '../support/app';
 import type { Browser } from '../support/browser';
 import { AUTHORIZE_URL, TOKEN_LIFETIME_SECONDS } from '../support/feral-mock';
 import type { Answer, FeralMock, MockApplication } from '../support/feral-mock';
+import { reason as reasons } from '../support/reasons';
 import type { RequiredOption } from '../support/reasons';
 
 /** The expected OAuth error that stands for the one feral's answer carried. */
@@ -31,6 +39,13 @@ export interface ClientDriver {
     reason: string,
     oauthError: string | undefined,
   ): Promise<void>;
+  /** It resolves to the access token feral last issued in the answer's sign-in. */
+  accessTokenIsLatestOf(answer: Answer, label: string): Promise<void>;
+  accessTokenIsNone(): Promise<void>;
+  accessTokenIsRejectedAsUnavailable(): Promise<void>;
+  /** In each of `tabs` tabs at once, it resolves to the latest access token of the sign-in. */
+  accessTokenInTabsIsLatestOf(answer: Answer, label: string, tabs: number): Promise<void>;
+  signOutSucceeds(): Promise<void>;
 }
 
 export function createClientDriver(
@@ -81,6 +96,38 @@ export function createClientDriver(
         TOKEN_LIFETIME_SECONDS,
         what,
       );
+    },
+
+    async accessTokenIsLatestOf(answer: Answer, label: string): Promise<void> {
+      const what = `getting the access token of the sign-in from the answer "${label}"`;
+      expectAccessToken(await client.getAccessToken(), feral.latestAccessToken(answer), what);
+    },
+
+    async accessTokenIsNone(): Promise<void> {
+      expectAccessToken(await client.getAccessToken(), null, 'getting the access token');
+    },
+
+    async accessTokenIsRejectedAsUnavailable(): Promise<void> {
+      expectAccessTokenRejected(
+        await client.getAccessToken(),
+        reasons.unavailable,
+        'getting the access token',
+      );
+    },
+
+    async accessTokenInTabsIsLatestOf(answer, label, tabs): Promise<void> {
+      const attempts = await client.getAccessTokenInTabs(tabs);
+      attempts.forEach((attempt, tab) => {
+        const what = `getting the access token of the sign-in from the answer "${label}" in tab ${
+          tab + 1
+        } of ${tabs}, at once`;
+        expectAccessToken(attempt, feral.latestAccessToken(answer), what);
+      });
+    },
+
+    async signOutSucceeds(): Promise<void> {
+      const error = await client.signOut();
+      expectTrue(error === undefined, `signing out rejected: ${inspect(error)}`);
     },
 
     async completeSignOnIsRejected(answer, label, reason, oauthError): Promise<void> {

@@ -59,16 +59,28 @@ const client = createPkceClient({
   redirectUri: 'http://app.invalid/callback',
   authorizeUrl: 'http://auth.invalid/authorize',
   tokenUrl: 'http://auth.invalid/token',
+  revokeUrl: 'http://auth.invalid/revoke',
   storage: {
     getItem: (key) => stored.get(key) ?? null,
     setItem: (key, value) => stored.set(key, value),
     removeItem: (key) => stored.delete(key),
+  },
+  // Node has no localStorage
+  tokenStorage: {
+    getItem: () => null,
+    setItem: () => undefined,
+    removeItem: () => undefined,
   },
   fetch: async () => new Response(null, { status: 503 }),
   navigate: (url) => {
     sentTo = new URL(url);
   },
 });
+
+if ((await client.getAccessToken()) !== null) {
+  fail('getAccessToken gave a token before any sign-on');
+}
+await client.signOut();
 
 await client.startSignOn();
 if (sentTo?.searchParams.get('code_challenge_method') !== 'S256') {

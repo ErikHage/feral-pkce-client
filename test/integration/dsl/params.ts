@@ -42,7 +42,12 @@ export function signOn(): ParamDefinition<SignOnOutcome, false, false> {
   return outcome(...(Object.keys(SIGN_ON_OUTCOMES) as SignOnOutcome[]));
 }
 
-/** `without: applicationId | redirectUri | authorizeUrl | tokenUrl`. */
+/** A whole number of things, such as `times: 2` or `seconds: 841`. */
+export function count(): ParamDefinition<number, false, false> {
+  return required().asInteger();
+}
+
+/** `without: applicationId | redirectUri | authorizeUrl | tokenUrl | revokeUrl`. */
 export function requiredOption(): ParamDefinition<RequiredOption, false, false> {
   return outcome(...REQUIRED_OPTIONS);
 }

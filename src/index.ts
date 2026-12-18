@@ -4,3 +4,4 @@ export { PkceSignOnError } from './errors';
 export type { PkceSignOnErrorDetails, PkceSignOnReason } from './errors';
 export { challengeFor, createState, createVerifier } from './pkce';
 export type { SignOnStorage } from './sign-on-request';
+export type { TokenStorage } from './tokens';

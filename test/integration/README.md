@@ -50,18 +50,21 @@ drivers/*-driver.ts      typed arguments in. Every assertion goes through driver
    |
 support/app.ts           the client and the PKCE functions, wrapped so they never throw:
                          they report what happened
-support/feral-mock.ts    feral's /authorize decisions and its /token endpoint, as a fetch
-support/browser.ts       the tab: its session storage, and where it was sent
+support/feral-mock.ts    feral's /authorize decisions and its /token and /revoke endpoints, as a fetch
+support/browser.ts       the tab: its session storage, its origin's local storage, and where it was sent
+support/clock.ts         the time the client reads: Date, faked, and nothing else
 ```
 
-There are four DSL modules:
+There are five DSL modules:
 
 - `feral` arranges the world: applications, and its answer to the request the tab was sent
   with. It approves, refuses, or answers without a code. It also expires codes, fails, and
-  counts the requests to `/token`.
+  counts the requests to `/token`. It ends a sign-in, as suspending the user does, and counts the
+  requests to `/revoke`.
 - `client` configures the client, starts a sign-on, and checks what completing an answer comes
-  to.
-- `browser` changes the tab's session storage, and checks that no request is left in it.
+  to. It checks the access token, in one tab or several at once, and signs out.
+- `browser` changes the tab's storage, and checks that no request or tokens are left in it.
+- `clock` moves the time on. It stands still otherwise, so a spec says exactly how long passed.
 - `pkce` checks the verifier and the challenge on their own, with the RFC 7636 example.
 
 ## The stand-in feral
@@ -74,6 +77,15 @@ Its `/token` checks the request as feral-authentication-service does. It needs a
 with each field one time. It refuses a code that is unknown, used or expired. It checks the
 client, the redirect URI, and the verifier against the challenge. The first attempt uses the
 code, also when it fails.
+
+A redeemed code starts a sign-in. A refresh in it gets a new access token and refresh token, and
+uses up the refresh token it was given; a used one presented again ends the sign-in, as feral
+does. `/revoke` ends the sign-in of a refresh token, when the client is the one it was issued to.
+`client.checkAccessToken('answer: alice')` expects the access token that feral last issued in
+the sign-in that answer's code started.
+
+Each client that `client.checkAccessTokenInTabs` makes is a tab: its own client, over the same
+local storage, with Node's own Web Locks.
 
 ## Names
 

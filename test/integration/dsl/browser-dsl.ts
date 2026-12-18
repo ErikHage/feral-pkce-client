@@ -8,8 +8,12 @@ export interface BrowserDsl {
   opensNewTab(...args: string[]): Promise<void>;
   /** Something that is not JSON is written over the kept request. */
   garblesStorage(...args: string[]): Promise<void>;
+  /** Something that is not JSON is written over the kept tokens. */
+  garblesTokenStorage(...args: string[]): Promise<void>;
   /** Asserts that session storage holds no request. */
   checkNoRequestKept(...args: string[]): Promise<void>;
+  /** Asserts that local storage holds no tokens. */
+  checkNoTokensKept(...args: string[]): Promise<void>;
 }
 
 export function createBrowserDsl(browser: BrowserDriver): BrowserDsl {
@@ -24,6 +28,18 @@ export function createBrowserDsl(browser: BrowserDriver): BrowserDsl {
       parseDslArgs(args, {});
 
       browser.garblesStorage();
+    },
+
+    async garblesTokenStorage(...args: string[]): Promise<void> {
+      parseDslArgs(args, {});
+
+      browser.garblesTokenStorage();
+    },
+
+    async checkNoTokensKept(...args: string[]): Promise<void> {
+      parseDslArgs(args, {});
+
+      browser.keepsNoTokens();
     },
 
     async checkNoRequestKept(...args: string[]): Promise<void> {

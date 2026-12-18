@@ -1,7 +1,7 @@
 import { parseDslArgs, required } from '@feral-auth/ts-simple-dsl';
 
 import type { FeralDriver } from '../drivers/feral-driver';
-import { alias, outcome } from './params';
+import { alias, count, outcome } from './params';
 import type { World } from './world';
 
 /**
@@ -19,12 +19,21 @@ export interface FeralDsl {
   answersWithoutCode(...args: string[]): Promise<void>;
   /** `answer`. The answer's code expires, so feral refuses to redeem it. */
   expiresCode(...args: string[]): Promise<void>;
-  /** `reply: unreachable | server error | no token`. How `/token` fails from now on. */
+  /** `answer`. Ends the sign-in that the answer's code started, as suspending the user does. */
+  endsSignIn(...args: string[]): Promise<void>;
+  /** `answer`. Asserts feral ended the sign-in that the answer's code started. */
+  checkSignInEnded(...args: string[]): Promise<void>;
+  /**
+   * `reply: unreachable | server error | no token | no refresh token`. How `/token` and
+   * `/revoke` fail from now on.
+   */
   isDown(...args: string[]): Promise<void>;
-  /** `/token` answers normally again. */
+  /** `/token` and `/revoke` answer normally again. */
   isBackUp(...args: string[]): Promise<void>;
-  /** `times`. Asserts how many requests reached `/token`. */
+  /** `times`. Asserts how many requests reached `/token`, for either grant. */
   checkTokenRequests(...args: string[]): Promise<void>;
+  /** `times`. Asserts how many requests reached `/revoke`. */
+  checkRevokeRequests(...args: string[]): Promise<void>;
 }
 
 export function createFeralDsl(world: World, feral: FeralDriver): FeralDsl {
@@ -59,9 +68,21 @@ export function createFeralDsl(world: World, feral: FeralDriver): FeralDsl {
       feral.expiresCode(world.answerNamed(params.answer));
     },
 
+    async endsSignIn(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { answer: alias() });
+
+      feral.endsSignIn(world.answerNamed(params.answer));
+    },
+
+    async checkSignInEnded(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { answer: alias() });
+
+      feral.signInIsEnded(world.answerNamed(params.answer), params.answer);
+    },
+
     async isDown(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, {
-        reply: outcome('unreachable', 'server error', 'no token'),
+        reply: outcome('unreachable', 'server error', 'no token', 'no refresh token'),
       });
 
       feral.goesDown(params.reply);
@@ -74,9 +95,15 @@ export function createFeralDsl(world: World, feral: FeralDriver): FeralDsl {
     },
 
     async checkTokenRequests(...args: string[]): Promise<void> {
-      const params = parseDslArgs(args, { times: required().asInteger() });
+      const params = parseDslArgs(args, { times: count() });
 
       feral.tokenRequestsAre(params.times);
+    },
+
+    async checkRevokeRequests(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { times: count() });
+
+      feral.revokeRequestsAre(params.times);
     },
   };
 }

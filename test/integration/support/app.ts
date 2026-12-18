@@ -13,7 +13,7 @@ import {
 } from '../../../src/index';
 import type { PkceClient, PkceClientOptions } from '../../../src/index';
 import type { Browser } from './browser';
-import { AUTHORIZE_URL, TOKEN_URL } from './feral-mock';
+import { AUTHORIZE_URL, REVOKE_URL, TOKEN_URL } from './feral-mock';
 import type { MockApplication } from './feral-mock';
 import type { RequiredOption } from './reasons';
 
@@ -29,6 +29,13 @@ export interface SignOnAttempt {
   description: string | undefined;
 }
 
+export interface AccessTokenAttempt {
+  /** What getAccessToken resolved to: a token, or null. Undefined when it rejected. */
+  accessToken: string | null | undefined;
+  error: unknown;
+  reason: string | undefined;
+}
+
 export interface ClientUnderTest {
   configure(application: MockApplication): void;
   /** What createPkceClient threw without this option, or undefined if it made a client. */
@@ -36,18 +43,38 @@ export interface ClientUnderTest {
   /** What startSignOn threw, or undefined. */
   startSignOn(): Promise<unknown>;
   completeSignOn(search: string): Promise<SignOnAttempt>;
+  getAccessToken(): Promise<AccessTokenAttempt>;
+  /**
+   * getAccessToken in `tabs` tabs at once: a client each, over the same local
+   * storage, as tabs of one origin share it.
+   */
+  getAccessTokenInTabs(tabs: number): Promise<AccessTokenAttempt[]>;
+  /** What signOut rejected with, or undefined. */
+  signOut(): Promise<unknown>;
   reset(): void;
+}
+
+async function attemptAccessToken(client: PkceClient): Promise<AccessTokenAttempt> {
+  try {
+    return { accessToken: await client.getAccessToken(), error: undefined, reason: undefined };
+  } catch (error) {
+    const reason = error instanceof PkceSignOnError ? error.reason : undefined;
+    return { accessToken: undefined, error, reason };
+  }
 }
 
 export function createClientUnderTest(feralFetch: typeof fetch, browser: Browser): ClientUnderTest {
   let client: PkceClient | undefined;
+  let application: MockApplication | undefined;
 
   const optionsFor = (application: MockApplication): PkceClientOptions => ({
     applicationId: application.applicationId,
     redirectUri: application.redirectUri,
     authorizeUrl: AUTHORIZE_URL,
     tokenUrl: TOKEN_URL,
+    revokeUrl: REVOKE_URL,
     storage: browser.storage,
+    tokenStorage: browser.tokenStorage,
     fetch: feralFetch,
     navigate: (url) => browser.navigate(url),
   });
@@ -62,12 +89,13 @@ export function createClientUnderTest(feralFetch: typeof fetch, browser: Browser
   };
 
   return {
-    configure(application: MockApplication): void {
-      client = createPkceClient(optionsFor(application));
+    configure(configuredFor: MockApplication): void {
+      client = createPkceClient(optionsFor(configuredFor));
+      application = configuredFor;
     },
 
-    tryConfigureWithout(application: MockApplication, option: RequiredOption): unknown {
-      const { [option]: _left, ...rest } = optionsFor(application);
+    tryConfigureWithout(configuredFor: MockApplication, option: RequiredOption): unknown {
+      const { [option]: _left, ...rest } = optionsFor(configuredFor);
       try {
         createPkceClient(rest as PkceClientOptions);
         return undefined;
@@ -109,8 +137,27 @@ export function createClientUnderTest(feralFetch: typeof fetch, browser: Browser
       }
     },
 
+    getAccessToken: async () => attemptAccessToken(configured()),
+
+    async getAccessTokenInTabs(tabs: number): Promise<AccessTokenAttempt[]> {
+      configured();
+      const options = optionsFor(application as MockApplication);
+      const clients = Array.from({ length: tabs }, () => createPkceClient(options));
+      return Promise.all(clients.map(attemptAccessToken));
+    },
+
+    async signOut(): Promise<unknown> {
+      try {
+        await configured().signOut();
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    },
+
     reset(): void {
       client = undefined;
+      application = undefined;
     },
   };
 }

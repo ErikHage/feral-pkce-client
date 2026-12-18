@@ -12,9 +12,12 @@ export interface FeralDriver {
   refusesSignOn(error: string): Answer;
   answersWithoutCode(): Answer;
   expiresCode(answer: Answer): void;
+  endsSignIn(answer: Answer): void;
+  signInIsEnded(answer: Answer, label: string): void;
   goesDown(outage: Outage): void;
   comesBackUp(): void;
   tokenRequestsAre(times: number): void;
+  revokeRequestsAre(times: number): void;
 }
 
 export function createFeralDriver(feral: FeralMock, browser: Browser): FeralDriver {
@@ -44,12 +47,25 @@ export function createFeralDriver(feral: FeralMock, browser: Browser): FeralDriv
 
     expiresCode: (answer) => feral.expireCode(answer),
 
+    endsSignIn: (answer) => feral.endSignIn(answer),
+
+    signInIsEnded(answer: Answer, label: string): void {
+      expectTrue(
+        feral.signInEnded(answer),
+        `checking the sign-in from the answer "${label}": expected feral to have ended it`,
+      );
+    },
+
     goesDown: (outage) => feral.goDown(outage),
 
     comesBackUp: () => feral.comeBackUp(),
 
     tokenRequestsAre(times: number): void {
       expectCount(feral.tokenRequestCount(), times, 'counting the requests to /token');
+    },
+
+    revokeRequestsAre(times: number): void {
+      expectCount(feral.revokeRequestCount(), times, 'counting the requests to /revoke');
     },
   };
 }

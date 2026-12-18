@@ -1,7 +1,7 @@
 import { inspect } from 'node:util';
 import { expect } from 'vitest';
 
-import type { SignOnAttempt } from '../support/app';
+import type { AccessTokenAttempt, SignOnAttempt } from '../support/app';
 
 /**
  * Low-level expectations shared by the drivers.
@@ -64,6 +64,38 @@ export function expectRejected(attempt: SignOnAttempt, rejection: Rejection, wha
       rejection.description,
     );
   }
+}
+
+/** What getAccessToken came to, in words, for a failure message. */
+function describeAccessToken(attempt: AccessTokenAttempt): string {
+  if (attempt.error === undefined) {
+    return attempt.accessToken === null ? 'null: signed out' : `token ${attempt.accessToken}`;
+  }
+  const message = attempt.error instanceof Error ? attempt.error.message : inspect(attempt.error);
+  return truncate(
+    `rejected, reason ${attempt.reason ?? '<none: not a PkceSignOnError>'}: ${message}`,
+  );
+}
+
+/** It resolved to `accessToken`: a token, or null for none. */
+export function expectAccessToken(
+  attempt: AccessTokenAttempt,
+  accessToken: string | null,
+  what: string,
+): void {
+  const expectation = accessToken === null ? 'null: signed out' : `token ${accessToken}`;
+  const message = failureMessage(what, expectation, describeAccessToken(attempt));
+  expect(attempt.error, message).toBeUndefined();
+  expect(attempt.accessToken, message).toBe(accessToken);
+}
+
+export function expectAccessTokenRejected(
+  attempt: AccessTokenAttempt,
+  reason: string,
+  what: string,
+): void {
+  const message = failureMessage(what, `rejected, reason ${reason}`, describeAccessToken(attempt));
+  expect(attempt.reason, message).toBe(reason);
 }
 
 /** For conditions worked out already; `message` says what should have been true. */

@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 
 /**
  * A stand-in for feral: the feral-authentication app's `/authorize` page, and
- * feral-authentication-service's `/token` endpoint, served through a `fetch`
- * that the client is given.
+ * feral-authentication-service's `/token` and `/revoke` endpoints, served
+ * through a `fetch` that the client is given.
  *
  * It checks each request as the real service does. The URLs, the parameter
  * names, the error codes and the S256 rule are re-declared here rather than
@@ -12,10 +12,14 @@ import { createHash, randomUUID } from 'node:crypto';
  */
 export const AUTHORIZE_URL = 'http://feral.test/auth/authorize';
 export const TOKEN_URL = 'http://feral.test/api/feral-authentication-service/v0/token';
-export const TOKEN_LIFETIME_SECONDS = 3600;
+export const REVOKE_URL = 'http://feral.test/api/feral-authentication-service/v0/revoke';
+// A PKCE client's access token, as feral-authentication-service's default
+export const TOKEN_LIFETIME_SECONDS = 900;
 
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN_FIELDS = ['grant_type', 'code', 'code_verifier', 'client_id', 'redirect_uri'] as const;
+const REFRESH_FIELDS = ['grant_type', 'refresh_token', 'client_id'] as const;
+const REVOKE_FIELDS = ['token', 'client_id'] as const;
 const AUTHORIZE_FIELDS = [
   'response_type',
   'client_id',
@@ -43,12 +47,13 @@ export interface Answer {
 }
 
 /**
- * How feral fails:
+ * How feral fails, at `/token` and `/revoke`:
  * - `unreachable`: the request never arrives.
  * - `server error`: it answers 503.
  * - `no token`: it answers 200 with no token in the body.
+ * - `no refresh token`: it answers 200 with an access token alone.
  */
-export type Outage = 'unreachable' | 'server error' | 'no token';
+export type Outage = 'unreachable' | 'server error' | 'no token' | 'no refresh token';
 
 interface IssuedCode {
   applicationId: string;
@@ -57,6 +62,20 @@ interface IssuedCode {
   accessToken: string;
   used: boolean;
   expired: boolean;
+  /** The sign-in the code started, once it was redeemed. */
+  chainId?: string;
+}
+
+/** One sign-in: the tokens issued from one code, and from refreshing them. */
+interface Chain {
+  applicationId: string;
+  ended: boolean;
+  latestAccessToken: string;
+}
+
+interface IssuedRefreshToken {
+  chainId: string;
+  used: boolean;
 }
 
 interface AuthorizeRequest {
@@ -79,9 +98,17 @@ export interface FeralMock {
   /** Sends the browser back with the state and nothing else. */
   answerWithoutCode(url: string): Answer;
   expireCode(answer: Answer): void;
+  /** Ends the sign-in that the answer's code started, as suspending the user does. */
+  endSignIn(answer: Answer): void;
+  /** Whether the sign-in that the answer's code started has ended. */
+  signInEnded(answer: Answer): boolean;
+  /** The access token feral last issued in the sign-in that the answer's code started. */
+  latestAccessToken(answer: Answer): string;
   goDown(outage: Outage): void;
   comeBackUp(): void;
+  /** Requests to `/token`, for either grant. */
   tokenRequestCount(): number;
+  revokeRequestCount(): number;
   reset(): void;
 }
 
@@ -103,8 +130,11 @@ const s256 = (verifier: string): string =>
 export function createFeralMock(): FeralMock {
   const applications = new Map<string, MockApplication>();
   const codes = new Map<string, IssuedCode>();
+  const chains = new Map<string, Chain>();
+  const refreshTokens = new Map<string, IssuedRefreshToken>();
   let outage: Outage | undefined;
   let tokenRequests = 0;
+  let revokeRequests = 0;
 
   function readAuthorizeUrl(url: string): { problems: string[]; request?: AuthorizeRequest } {
     const problems: string[] = [];
@@ -171,6 +201,83 @@ export function createFeralMock(): FeralMock {
     return { search: back.search };
   };
 
+  /** A new access token and refresh token in the chain, as feral's reply. */
+  function issueTokens(chainId: string, chain: Chain, accessToken: string): Response {
+    const refreshToken = `refresh-token-${randomUUID()}`;
+    refreshTokens.set(refreshToken, { chainId, used: false });
+    chain.latestAccessToken = accessToken;
+
+    if (outage === 'no refresh token') {
+      return json(200, {
+        access_token: accessToken,
+        token_type: 'Bearer',
+        expires_in: TOKEN_LIFETIME_SECONDS,
+      });
+    }
+    return json(200, {
+      access_token: accessToken,
+      token_type: 'Bearer',
+      expires_in: TOKEN_LIFETIME_SECONDS,
+      refresh_token: refreshToken,
+    });
+  }
+
+  function codeOf(answer: Answer): IssuedCode {
+    const issued = codes.get(new URLSearchParams(answer.search).get('code') ?? '');
+    if (issued === undefined) {
+      throw new Error('the feral mock issued no code for that answer');
+    }
+    return issued;
+  }
+
+  function chainOf(answer: Answer): Chain {
+    const chain = chains.get(codeOf(answer).chainId ?? '');
+    if (chain === undefined) {
+      throw new Error("the answer's code was never redeemed -- complete the sign-on with it first");
+    }
+    return chain;
+  }
+
+  // As feral-authentication-service: every failure is invalid_grant, and a
+  // used token presented again ends its whole sign-in
+  function refresh(body: URLSearchParams): Response {
+    for (const name of REFRESH_FIELDS) {
+      if (body.getAll(name).length !== 1) {
+        return oauthError('invalid_request', `${name} is required, once`);
+      }
+    }
+
+    const issued = refreshTokens.get(body.get('refresh_token') ?? '');
+    const chain = chains.get(issued?.chainId ?? '');
+    if (issued === undefined || chain === undefined || chain.ended) {
+      return oauthError('invalid_grant', 'the refresh token is unknown, or its sign-in ended');
+    }
+    if (body.get('client_id') !== chain.applicationId) {
+      return oauthError('invalid_grant', 'client_id is not the client the token was issued to');
+    }
+    if (issued.used) {
+      chain.ended = true;
+      return oauthError('invalid_grant', 'the refresh token was used before');
+    }
+
+    issued.used = true;
+    return issueTokens(issued.chainId, chain, `actor-token-${randomUUID()}`);
+  }
+
+  function revoke(body: URLSearchParams): Response {
+    for (const name of REVOKE_FIELDS) {
+      if (body.getAll(name).length !== 1) {
+        return oauthError('invalid_request', `${name} is required, once`);
+      }
+    }
+
+    const chain = chains.get(refreshTokens.get(body.get('token') ?? '')?.chainId ?? '');
+    if (chain !== undefined && chain.applicationId === body.get('client_id')) {
+      chain.ended = true;
+    }
+    return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } });
+  }
+
   function redeem(body: URLSearchParams): Response {
     for (const name of TOKEN_FIELDS) {
       if (body.getAll(name).length !== 1) {
@@ -198,21 +305,25 @@ export function createFeralMock(): FeralMock {
       return oauthError('invalid_grant', 'code_verifier does not match the code_challenge');
     }
 
-    return json(200, {
-      access_token: issued.accessToken,
-      token_type: 'Bearer',
-      expires_in: TOKEN_LIFETIME_SECONDS,
-    });
+    const chainId = randomUUID();
+    const chain = { applicationId: issued.applicationId, ended: false, latestAccessToken: '' };
+    chains.set(chainId, chain);
+    issued.chainId = chainId;
+    return issueTokens(chainId, chain, issued.accessToken);
   }
 
   const mockFetch: typeof fetch = (input, init) => {
     const url = requestUrl(input);
     const method = init?.method ?? 'GET';
 
-    if (url !== TOKEN_URL || method !== 'POST') {
+    if ((url !== TOKEN_URL && url !== REVOKE_URL) || method !== 'POST') {
       return Promise.resolve(json(404, { errors: [`no route for ${method} ${url}`] }));
     }
-    tokenRequests += 1;
+    if (url === TOKEN_URL) {
+      tokenRequests += 1;
+    } else {
+      revokeRequests += 1;
+    }
 
     if (outage === 'unreachable') {
       return Promise.reject(new TypeError('fetch failed'));
@@ -230,8 +341,14 @@ export function createFeralMock(): FeralMock {
         oauthError('invalid_request', 'the body must be application/x-www-form-urlencoded'),
       );
     }
-    const body = typeof init?.body === 'string' ? init.body : '';
-    return Promise.resolve(redeem(new URLSearchParams(body)));
+    const body = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
+    if (url === REVOKE_URL) {
+      return Promise.resolve(revoke(body));
+    }
+    if (body.get('grant_type') === 'refresh_token') {
+      return Promise.resolve(refresh(body));
+    }
+    return Promise.resolve(redeem(body));
   };
 
   return {
@@ -289,13 +406,16 @@ export function createFeralMock(): FeralMock {
     },
 
     expireCode(answer: Answer): void {
-      const code = new URLSearchParams(answer.search).get('code');
-      const issued = codes.get(code ?? '');
-      if (issued === undefined) {
-        throw new Error('the feral mock issued no code for that answer');
-      }
-      issued.expired = true;
+      codeOf(answer).expired = true;
     },
+
+    endSignIn(answer: Answer): void {
+      chainOf(answer).ended = true;
+    },
+
+    signInEnded: (answer) => chainOf(answer).ended,
+
+    latestAccessToken: (answer) => chainOf(answer).latestAccessToken,
 
     goDown(next: Outage): void {
       outage = next;
@@ -306,12 +426,16 @@ export function createFeralMock(): FeralMock {
     },
 
     tokenRequestCount: () => tokenRequests,
+    revokeRequestCount: () => revokeRequests,
 
     reset(): void {
       applications.clear();
       codes.clear();
+      chains.clear();
+      refreshTokens.clear();
       outage = undefined;
       tokenRequests = 0;
+      revokeRequests = 0;
     },
   };
 }

@@ -2,6 +2,7 @@ import { createDrivers } from '../drivers/drivers';
 import type { Drivers } from '../drivers/drivers';
 import { createClientUnderTest, pkceFunctions } from './app';
 import { createBrowser } from './browser';
+import { createClock } from './clock';
 import { createFeralMock } from './feral-mock';
 
 /**
@@ -14,7 +15,7 @@ import { createFeralMock } from './feral-mock';
 export interface TestContext {
   /** Built once; stateless, so one set serves the whole spec file. */
   drivers: Drivers;
-  /** Empties the mock and the tab, and drops the client. */
+  /** Empties the mock and the tab, drops the client, and puts the clock back. */
   cleanup(): void;
 }
 
@@ -22,14 +23,16 @@ export function createTestContext(): TestContext {
   const feral = createFeralMock();
   const browser = createBrowser();
   const client = createClientUnderTest(feral.fetch, browser);
+  const clock = createClock();
 
   return {
-    drivers: createDrivers({ feral, browser, client, pkce: pkceFunctions }),
+    drivers: createDrivers({ feral, browser, client, clock, pkce: pkceFunctions }),
 
     cleanup(): void {
       feral.reset();
       browser.reset();
       client.reset();
+      clock.reset();
     },
   };
 }

@@ -5,7 +5,8 @@
  *   started none.
  * - `no_code`: feral's answer had no code.
  * - `rejected`: feral refused to redeem the code, with an OAuth error such as `invalid_grant`.
- * - `unavailable`: feral could not be reached, or did not answer as OAuth says.
+ * - `unavailable`: feral could not be reached, or did not answer as OAuth says. `getAccessToken`
+ *   rejects with this one only.
  */
 export type PkceSignOnReason =
   'refused' | 'unknown_request' | 'no_code' | 'rejected' | 'unavailable';
@@ -18,7 +19,7 @@ export interface PkceSignOnErrorDetails {
   cause?: unknown;
 }
 
-/** The one error that `completeSignOn` rejects with. */
+/** The one error that `completeSignOn` and `getAccessToken` reject with. */
 export class PkceSignOnError extends Error {
   readonly reason: PkceSignOnReason;
   /** The OAuth error code, for `refused` and `rejected`. */

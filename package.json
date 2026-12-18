@@ -1,6 +1,6 @@
 {
   "name": "@feral-auth/pkce-client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sign a browser app on through feral-authentication, with the OAuth 2.1 authorization code flow and PKCE.",
   "keywords": [
     "oauth",

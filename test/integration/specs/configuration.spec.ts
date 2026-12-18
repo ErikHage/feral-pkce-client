@@ -26,4 +26,8 @@ describe('configuring a client', () => {
   it('refuses a client without a token URL', async () => {
     await client.checkConfigurationIsRejected('application: harvest', 'without: tokenUrl');
   });
+
+  it('refuses a client without a revoke URL', async () => {
+    await client.checkConfigurationIsRejected('application: harvest', 'without: revokeUrl');
+  });
 });

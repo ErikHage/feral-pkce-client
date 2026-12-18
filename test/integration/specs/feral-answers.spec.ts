@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'vitest';
 import { createIntegrationDsl } from '../dsl/integration-dsl';
 
 describe("when feral doesn't give a token", () => {
-  const { feral, client, cleanup } = createIntegrationDsl();
+  const { feral, client, browser, cleanup } = createIntegrationDsl();
 
   beforeEach(async () => {
     await feral.hasApplication('application: harvest');
@@ -61,6 +61,15 @@ describe("when feral doesn't give a token", () => {
     await feral.isDown('reply: no token');
 
     await client.completesSignOn('answer: alice', 'expect: is rejected as unavailable');
+  });
+
+  // Without one, the user would sign on again every 15 minutes
+  it('reports feral as unavailable when it answers without a refresh token', async () => {
+    await feral.approvesSignOn('answer: alice');
+    await feral.isDown('reply: no refresh token');
+
+    await client.completesSignOn('answer: alice', 'expect: is rejected as unavailable');
+    await browser.checkNoTokensKept();
   });
 
   it('signs on with a new start once feral is back', async () => {

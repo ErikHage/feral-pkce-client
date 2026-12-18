@@ -1,7 +1,7 @@
 import { parseDslArgs } from '@feral-auth/ts-simple-dsl';
 
 import type { ClientDriver } from '../drivers/client-driver';
-import { SIGN_ON_OUTCOMES, alias, requiredOption, signOn } from './params';
+import { SIGN_ON_OUTCOMES, alias, count, requiredOption, signOn } from './params';
 import type { World } from './world';
 
 /**
@@ -26,6 +26,22 @@ export interface ClientDsl {
    * feral issued for the answer's code.
    */
   completesSignOn(...args: string[]): Promise<void>;
+  /**
+   * `answer`. Asserts the access token is the one feral last issued in the sign-in that the
+   * answer's code started: the first, or one a refresh got.
+   */
+  checkAccessToken(...args: string[]): Promise<void>;
+  /** Asserts there is no access token: the user must sign on. */
+  checkSignedOut(...args: string[]): Promise<void>;
+  /** Asserts getting the access token is rejected as unavailable. */
+  checkAccessTokenIsUnavailable(...args: string[]): Promise<void>;
+  /**
+   * `answer`, `tabs`. Gets the access token in that many tabs at once, and asserts each has the
+   * one feral last issued in the answer's sign-in.
+   */
+  checkAccessTokenInTabs(...args: string[]): Promise<void>;
+  /** Signs out, and asserts it resolved. */
+  signsOut(...args: string[]): Promise<void>;
 }
 
 export function createClientDsl(world: World, client: ClientDriver): ClientDsl {
@@ -55,6 +71,40 @@ export function createClientDsl(world: World, client: ClientDriver): ClientDsl {
       const params = parseDslArgs(args, { application: alias() });
 
       client.sentTabToAuthorizeFor(world.applicationNamed(params.application));
+    },
+
+    async checkAccessToken(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { answer: alias() });
+
+      await client.accessTokenIsLatestOf(world.answerNamed(params.answer), params.answer);
+    },
+
+    async checkSignedOut(...args: string[]): Promise<void> {
+      parseDslArgs(args, {});
+
+      await client.accessTokenIsNone();
+    },
+
+    async checkAccessTokenIsUnavailable(...args: string[]): Promise<void> {
+      parseDslArgs(args, {});
+
+      await client.accessTokenIsRejectedAsUnavailable();
+    },
+
+    async checkAccessTokenInTabs(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { answer: alias(), tabs: count() });
+
+      await client.accessTokenInTabsIsLatestOf(
+        world.answerNamed(params.answer),
+        params.answer,
+        params.tabs,
+      );
+    },
+
+    async signsOut(...args: string[]): Promise<void> {
+      parseDslArgs(args, {});
+
+      await client.signOutSucceeds();
     },
 
     async completesSignOn(...args: string[]): Promise<void> {
