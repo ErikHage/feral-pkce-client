@@ -205,8 +205,17 @@ export function createPkceClient(options: PkceClientOptions): PkceClient {
       redirect_uri: redirectUri,
     });
 
-    const { accessToken, expiresIn } = await requestTokens(form, 'the code');
-    return { accessToken, expiresIn };
+    // Under the lock, so a refresh in another tab can't keep the replaced tokens again
+    return withLock(lockName(applicationId), async () => {
+      const replaced = readTokens(tokenStorage(), applicationId);
+      const { accessToken, expiresIn } = await requestTokens(form, 'the code');
+      // Only once the new sign-in is kept: feral would keep the replaced one
+      // alive for weeks, with nothing left in the browser to end it
+      if (replaced !== undefined) {
+        await revoke(replaced.refreshToken);
+      }
+      return { accessToken, expiresIn };
+    });
   }
 
   const isFresh = (tokens: KeptTokens): boolean =>

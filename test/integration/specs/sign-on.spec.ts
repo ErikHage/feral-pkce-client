@@ -94,4 +94,65 @@ describe('signing on', () => {
     await feral.approvesSignOn('answer: alice');
     await client.completesSignOn('answer: alice', 'expect: signed on');
   });
+
+  it('asks feral to end nothing when there was no sign-in', async () => {
+    await client.startsSignOn();
+    await feral.approvesSignOn('answer: alice');
+    await client.completesSignOn('answer: alice', 'expect: signed on');
+
+    await feral.checkRevokeRequests('times: 0');
+  });
+});
+
+// Another user on the same browser, or the same user again: the new sign-in
+// replaces the kept one, which feral would otherwise keep alive for weeks
+// with nothing left in the browser to end it
+describe('signing on over an earlier sign-in', () => {
+  const { feral, client, cleanup } = createIntegrationDsl();
+
+  beforeEach(async () => {
+    await feral.hasApplication('application: harvest');
+    await client.isConfiguredFor('application: harvest');
+    await client.startsSignOn();
+    await feral.approvesSignOn('answer: alice');
+    await client.completesSignOn('answer: alice', 'expect: signed on');
+  });
+
+  afterEach(cleanup);
+
+  it('keeps the new sign-in', async () => {
+    await client.startsSignOn();
+    await feral.approvesSignOn('answer: bob');
+    await client.completesSignOn('answer: bob', 'expect: signed on');
+
+    await client.checkAccessToken('answer: bob');
+  });
+
+  it('asks feral to end the earlier sign-in', async () => {
+    await client.startsSignOn();
+    await feral.approvesSignOn('answer: bob');
+    await client.completesSignOn('answer: bob', 'expect: signed on');
+
+    await feral.checkSignInEnded('answer: alice');
+    await feral.checkRevokeRequests('times: 1');
+  });
+
+  it('keeps the earlier sign-in when feral refuses the new code', async () => {
+    await client.startsSignOn();
+    await feral.approvesSignOn('answer: bob');
+    await feral.expiresCode('answer: bob');
+    await client.completesSignOn('answer: bob', 'expect: is rejected as invalid grant');
+
+    await client.checkAccessToken('answer: alice');
+    await feral.checkRevokeRequests('times: 0');
+  });
+
+  it('keeps the earlier sign-in when feral refuses the sign-on', async () => {
+    await client.startsSignOn();
+    await feral.refusesSignOn('answer: bob', 'error: access_denied');
+    await client.completesSignOn('answer: bob', 'expect: is rejected as refused');
+
+    await client.checkAccessToken('answer: alice');
+    await feral.checkRevokeRequests('times: 0');
+  });
 });
