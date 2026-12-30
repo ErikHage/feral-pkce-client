@@ -215,6 +215,6 @@ feral that checks each request as feral does, and are written as prose over
 
 ## Publishing
 
-By hand: `npm publish`. `publishConfig.access` is `public`. `prepublishOnly` cleans, verifies and
-checks the packed package first. The package is pre-1.0, so consumers should pin an exact
-version.
+Record the release in [CHANGELOG.md](CHANGELOG.md), then publish by hand: `npm publish`.
+`publishConfig.access` is `public`. `prepublishOnly` cleans, verifies and checks the packed
+package first. The package is pre-1.0, so consumers should pin an exact version.
